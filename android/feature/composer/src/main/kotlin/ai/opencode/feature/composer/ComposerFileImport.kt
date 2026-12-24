@@ -23,6 +23,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.io.ByteArrayOutputStream
 import java.io.File
+import java.io.InputStream
 import java.util.Locale
 import java.util.UUID
 
@@ -151,6 +152,18 @@ internal object ComposerContentInfo {
     }
 }
 
+/** Reads at most [limit] bytes without relying on API 33's InputStream.readNBytes. */
+private fun InputStream.readPrefix(limit: Int): ByteArray {
+    val buffer = ByteArray(limit)
+    var count = 0
+    while (count < limit) {
+        val read = read(buffer, count, limit - count)
+        if (read <= 0) break
+        count += read
+    }
+    return buffer.copyOf(count)
+}
+
 /** Copies a content `Uri` into `:core`'s [ComposerFileStaging] folder, which does the rest. */
 object ComposerUriStaging {
     /**
@@ -173,7 +186,7 @@ object ComposerUriStaging {
             throw error
         }
         val declared = resolver.getType(source)?.takeIf { it != "application/octet-stream" }
-        val head = runCatching { destination.inputStream().use { it.readNBytes(4096) } }.getOrDefault(ByteArray(0))
+        val head = runCatching { destination.inputStream().use { it.readPrefix(4096) } }.getOrDefault(ByteArray(0))
         return ComposerStagedFile(
             id = id,
             name = fileName,
