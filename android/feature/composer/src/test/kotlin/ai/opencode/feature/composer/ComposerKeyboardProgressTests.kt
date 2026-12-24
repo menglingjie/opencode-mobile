@@ -54,6 +54,7 @@ import org.robolectric.annotation.GraphicsMode
 import org.robolectric.annotation.Implementation
 import org.robolectric.annotation.Implements
 import org.robolectric.shadows.ShadowClipboardManager
+import java.util.concurrent.TimeUnit
 
 /**
  * Android-only: after an app-controlled IME animation, Compose can keep `imeAnimationSource` at the
@@ -141,7 +142,10 @@ class ComposerKeyboardProgressTests {
                 }
             }
         }
-        shadowOf(Looper.getMainLooper()).idle()
+        // Let Compose's focus requester finish its frame-delayed request before simulating
+        // the IME becoming controllable; the listener intentionally retries only focused fields.
+        shadowOf(Looper.getMainLooper()).idleFor(100, TimeUnit.MILLISECONDS)
+        assertTrue(shows > 0)
         val controller = view.windowInsetsController!!
         val listeners = controller.javaClass.getDeclaredField("mControllableInsetsChangedListeners")
         listeners.isAccessible = true
