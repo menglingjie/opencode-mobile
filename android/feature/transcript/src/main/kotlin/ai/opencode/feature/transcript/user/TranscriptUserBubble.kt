@@ -683,7 +683,7 @@ internal fun Modifier.voiceMessageBackground(
                     drawOutline(outline, colors.userBubble.copy(alpha = colors.userBubble.alpha * fillAlpha))
                     // Clipped to the bubble's shape, as iOS clips the light (`clipShape`).
                     clipPath(Path().apply { addOutline(outline) }) {
-                        if (glow != null) {
+                        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU && glow != null) {
                             drawAgentRevealGlow(glow, reveal.light, corners, colors.isDark)
                         }
                     }
@@ -695,7 +695,7 @@ internal fun Modifier.voiceMessageBackground(
                     drawIntoCanvas { canvas ->
                         canvas.saveLayer(Rect(0f, 0f, size.width, size.height), Paint().apply { alpha = body })
                         clipPath(Path().apply { addOutline(outline) }) {
-                        if (glow != null) {
+                        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU && glow != null) {
                             drawAgentRevealGlow(glow, reveal.light, corners, colors.isDark)
                         }
                     }
