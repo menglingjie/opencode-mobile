@@ -158,7 +158,18 @@ half4 main(float2 position) {
  */
 @Composable
 fun AgentMessageRevealLight(light: Double, corners: UserSurfaceCorners = UserSurfaceCorners.round, modifier: Modifier = Modifier) {
-    if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) return
+    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+        AgentMessageRevealLightApi33(light, corners, modifier)
+    }
+}
+
+@RequiresApi(Build.VERSION_CODES.TIRAMISU)
+@Composable
+private fun AgentMessageRevealLightApi33(
+    light: Double,
+    corners: UserSurfaceCorners,
+    modifier: Modifier,
+) {
     val dark = OpenCodeTheme.colors.isDark
     val glow = remember { AgentRevealGlow() }
     Box(
