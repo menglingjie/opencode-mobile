@@ -156,24 +156,26 @@ class ComposerKeyboardProgressTests {
         val controlClass = Class.forName("android.view.InsetsSourceControl")
         // A controllable IME source must carry a valid leash. A null leash is accepted by
         // the hidden constructor but is discarded by the platform before listeners can use it.
-        val leash = SurfaceControl.Builder().setName("test-ime").build()
-        val control = controlClass
-            .getConstructor(Int::class.java, Int::class.java, SurfaceControl::class.java, Boolean::class.java, Point::class.java, Insets::class.java)
-            .newInstance(imeId, ime, leash, false, Point(), Insets.NONE)
-        val controls = java.lang.reflect.Array.newInstance(controlClass, 1)
-        java.lang.reflect.Array.set(controls, 0, control)
         val noControls = java.lang.reflect.Array.newInstance(controlClass, 0)
-        val onControlsChanged = controller.javaClass.getMethod("onControlsChanged", controls.javaClass)
+        val onControlsChanged = controller.javaClass.getMethod("onControlsChanged", noControls.javaClass)
         val showsAfterFocus = shows
-        onControlsChanged.invoke(controller, controls)
+        fun imeControls(name: String): Any {
+            val leash = SurfaceControl.Builder().setName(name).build()
+            val control = controlClass
+                .getConstructor(Int::class.java, Int::class.java, SurfaceControl::class.java, Boolean::class.java, Point::class.java, Insets::class.java)
+                .newInstance(imeId, ime, leash, false, Point(), Insets.NONE)
+            val controls = java.lang.reflect.Array.newInstance(controlClass, 1)
+            java.lang.reflect.Array.set(controls, 0, control)
+            return controls
+        }
+        onControlsChanged.invoke(controller, imeControls("test-ime-first"))
         assertEquals(showsAfterFocus + 1, shows)
         onControlsChanged.invoke(controller, noControls)
-        onControlsChanged.invoke(controller, controls)
+        onControlsChanged.invoke(controller, imeControls("test-ime-second"))
         assertEquals(showsAfterFocus + 1, shows)
 
         view.disposeComposition()
         assertEquals(0, (listeners.get(controller) as List<*>).size)
-        leash.release()
     }
 
     private fun tap(view: ComposeView, x: Float, y: Float) {
