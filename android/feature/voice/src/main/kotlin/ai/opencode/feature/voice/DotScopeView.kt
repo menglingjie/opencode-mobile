@@ -85,7 +85,7 @@ sealed interface DotScopeMode {
 fun DotScopeView(
     mode: DotScopeMode,
     modifier: Modifier = Modifier,
- ) {
+) {
     if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) return
     val reduceMotion = rememberReduceMotion()
     val isDark = OpenCodeTheme.colors.isDark
