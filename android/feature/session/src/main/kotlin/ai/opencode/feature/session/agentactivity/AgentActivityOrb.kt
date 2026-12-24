@@ -1,5 +1,11 @@
 package ai.opencode.feature.session.agentactivity
 
+import android.os.Build
+import androidx.annotation.RequiresApi
+
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.translate
 import androidx.compose.ui.graphics.nativeCanvas
@@ -201,6 +207,17 @@ object AgentActivityOrb {
         val m = margin(sizeDp) * density
         val side = box + 2 * m
         val packed = pack(field, cells, area = side, size = sizeDp, density = density, dark = dark, out = scratch)
+        translate((size.width - box) / 2 - m, (size.height - box) / 2 - m) {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                drawShader(packed, side)
+            } else {
+                drawCanvasFallback(packed, side)
+            }
+        }
+    }
+
+    @RequiresApi(Build.VERSION_CODES.TIRAMISU)
+    private fun DrawScope.drawShader(packed: Packed, side: Float) {
         val shader = AgentActivityShaders.orbShader
         shader.setFloatUniform("header0", packed.header0)
         shader.setFloatUniform("header1", packed.header1)
@@ -210,8 +227,49 @@ object AgentActivityOrb {
         shader.setFloatUniform("accent", packed.accent)
         shader.setFloatUniform("accentCore", packed.accentCore)
         shader.setFloatUniform("cells", packed.cells)
-        translate((size.width - box) / 2 - m, (size.height - box) / 2 - m) {
-            drawIntoCanvas { it.nativeCanvas.drawRect(0f, 0f, side, side, AgentActivityShaders.orbPaint) }
+        drawIntoCanvas { it.nativeCanvas.drawRect(0f, 0f, side, side, AgentActivityShaders.orbPaint) }
+    }
+
+    private fun DrawScope.drawCanvasFallback(packed: Packed, side: Float) {
+        val centre = Offset(side / 2f, side / 2f)
+        val glow = Color(packed.glowRGB[0], packed.glowRGB[1], packed.glowRGB[2])
+        val glowRadius = side * 0.48f
+        if (packed.header1[0] > 0.001f) {
+            drawCircle(
+                brush = Brush.radialGradient(
+                    0f to glow.copy(alpha = (packed.header1[0] * packed.header1[1]).coerceIn(0f, 0.7f)),
+                    1f to Color.Transparent,
+                    center = centre,
+                    radius = glowRadius,
+                ),
+                radius = glowRadius,
+                center = centre,
+            )
+        }
+        val pitch = packed.header0[2]
+        val neutral = Color(packed.neutral[0], packed.neutral[1], packed.neutral[2])
+        val accent = Color(packed.accent[0], packed.accent[1], packed.accent[2])
+        val core = Color(packed.neutralCore[0], packed.neutralCore[1], packed.neutralCore[2])
+        for (index in 0 until 49) {
+            val base = index * 4
+            val dotSize = packed.cells[base + 3]
+            if (dotSize <= 0f) continue
+            val light = packed.cells[base].coerceIn(0f, 1f)
+            val accentWeight = packed.cells[base + 2].coerceIn(0f, 1f)
+            val dotColor = androidx.compose.ui.graphics.lerp(neutral, accent, accentWeight)
+            val hotColor = androidx.compose.ui.graphics.lerp(dotColor, core, (light * light * 0.75f).coerceIn(0f, 0.75f))
+            val radius = (0.25f + 0.17f * kotlin.math.sqrt(light)) * pitch * dotSize
+            val row = index / 7
+            val column = index % 7
+            val dotCentre = Offset(
+                packed.header0[0] + (column + 0.5f) * pitch,
+                packed.header0[1] + (row + 0.5f) * pitch,
+            )
+            drawCircle(
+                color = hotColor.copy(alpha = (0.06f + 0.94f * light).coerceIn(0f, 1f)),
+                radius = radius,
+                center = dotCentre,
+            )
         }
     }
 }
