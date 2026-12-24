@@ -19,6 +19,7 @@ import android.window.BackEvent
 import android.window.OnBackAnimationCallback
 import android.window.OnBackInvokedCallback
 import android.window.OnBackInvokedDispatcher
+import androidx.activity.compose.BackHandler
 import androidx.compose.animation.core.animate
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
@@ -1559,11 +1560,19 @@ private fun StatusBarEffect(controller: MediaViewerController) {
 internal fun MediaBackHandler(enabled: Boolean, onBack: () -> Unit) {
     val activity = LocalContext.current.findActivity() ?: return
     val currentOnBack by rememberUpdatedState(onBack)
-    DisposableEffect(activity, enabled) {
-        if (!enabled) return@DisposableEffect onDispose { }
+    val supportsPlatformBackDispatcher = Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU
+    BackHandler(enabled = enabled && !supportsPlatformBackDispatcher, onBack = currentOnBack)
+    DisposableEffect(activity, enabled, supportsPlatformBackDispatcher) {
+        if (!enabled || !supportsPlatformBackDispatcher) return@DisposableEffect onDispose { }
         val callback = OnBackInvokedCallback { currentOnBack() }
-        activity.onBackInvokedDispatcher.registerOnBackInvokedCallback(OnBackInvokedDispatcher.PRIORITY_OVERLAY, callback)
-        onDispose { activity.onBackInvokedDispatcher.unregisterOnBackInvokedCallback(callback) }
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            activity.onBackInvokedDispatcher.registerOnBackInvokedCallback(OnBackInvokedDispatcher.PRIORITY_OVERLAY, callback)
+        }
+        onDispose {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                activity.onBackInvokedDispatcher.unregisterOnBackInvokedCallback(callback)
+            }
+        }
     }
 }
 
@@ -1585,8 +1594,10 @@ internal fun MediaPredictiveBackHandler(
     val currentOnProgressed by rememberUpdatedState(onProgressed)
     val currentOnCancelled by rememberUpdatedState(onCancelled)
     val currentOnInvoked by rememberUpdatedState(onInvoked)
-    DisposableEffect(activity, enabled) {
-        if (!enabled) return@DisposableEffect onDispose { }
+    val supportsPlatformBackDispatcher = Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU
+    BackHandler(enabled = enabled && !supportsPlatformBackDispatcher, onBack = currentOnInvoked)
+    DisposableEffect(activity, enabled, supportsPlatformBackDispatcher) {
+        if (!enabled || !supportsPlatformBackDispatcher) return@DisposableEffect onDispose { }
         // Android 13 reports no gesture progress to apps, so back there only dismisses.
         val callback = if (Build.VERSION.SDK_INT < Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
             OnBackInvokedCallback { currentOnInvoked() }
@@ -1607,8 +1618,14 @@ internal fun MediaPredictiveBackHandler(
                 currentOnInvoked()
             }
         }
-        activity.onBackInvokedDispatcher.registerOnBackInvokedCallback(OnBackInvokedDispatcher.PRIORITY_OVERLAY, callback)
-        onDispose { activity.onBackInvokedDispatcher.unregisterOnBackInvokedCallback(callback) }
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            activity.onBackInvokedDispatcher.registerOnBackInvokedCallback(OnBackInvokedDispatcher.PRIORITY_OVERLAY, callback)
+        }
+        onDispose {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                activity.onBackInvokedDispatcher.unregisterOnBackInvokedCallback(callback)
+            }
+        }
     }
 }
 
