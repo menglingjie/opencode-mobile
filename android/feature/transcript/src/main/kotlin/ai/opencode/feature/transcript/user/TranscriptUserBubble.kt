@@ -660,7 +660,7 @@ internal fun Modifier.voiceMessageBackground(
     val reduceMotion = rememberReduceMotion()
     val colors = OpenCodeTheme.colors
     // The shader compiles only for a bubble that reveals, not for every row.
-    val glow = remember { lazy(LazyThreadSafetyMode.NONE) { AgentRevealGlow() } }
+    val glow = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) rememberAgentRevealGlowApi33() else null
     // Only the shape: a run's corners tighten or round on their own.
     val full = TranscriptMetrics.bubbleCornerRadius
     val spec = PromotionMotion.animation<Dp>(reduceMotion)
@@ -683,7 +683,7 @@ internal fun Modifier.voiceMessageBackground(
                     drawOutline(outline, colors.userBubble.copy(alpha = colors.userBubble.alpha * fillAlpha))
                     // Clipped to the bubble's shape, as iOS clips the light (`clipShape`).
                     clipPath(Path().apply { addOutline(outline) }) {
-                        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                        if (glow != null) {
                             drawAgentRevealGlow(glow, reveal.light, corners, colors.isDark)
                         }
                     }
@@ -695,7 +695,7 @@ internal fun Modifier.voiceMessageBackground(
                     drawIntoCanvas { canvas ->
                         canvas.saveLayer(Rect(0f, 0f, size.width, size.height), Paint().apply { alpha = body })
                         clipPath(Path().apply { addOutline(outline) }) {
-                        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                        if (glow != null) {
                             drawAgentRevealGlow(glow, reveal.light, corners, colors.isDark)
                         }
                     }
@@ -713,6 +713,12 @@ internal fun Modifier.voiceMessageBackground(
     }
 }
 
+
+
+@RequiresApi(Build.VERSION_CODES.TIRAMISU)
+@Composable
+private fun rememberAgentRevealGlowApi33(): Lazy<AgentRevealGlow> =
+    remember { lazy(LazyThreadSafetyMode.NONE) { AgentRevealGlow() } }
 
 /** RuntimeShader is API 33; keep the call and lazy shader construction behind this boundary. */
 @RequiresApi(Build.VERSION_CODES.TIRAMISU)
