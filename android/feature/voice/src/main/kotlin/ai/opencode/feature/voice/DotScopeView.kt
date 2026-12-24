@@ -2,11 +2,13 @@ package ai.opencode.feature.voice
 
 import ai.opencode.core.log.AppLog
 import ai.opencode.core.diagnostics.PerfTrace
+import androidx.annotation.RequiresApi
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.setValue
 import ai.opencode.core.motion.rememberReduceMotion
 import ai.opencode.core.ui.OpenCodeTheme
 import android.annotation.SuppressLint
+import android.os.Build
 import android.graphics.Bitmap
 import androidx.core.graphics.createBitmap
 import android.graphics.BitmapShader
@@ -83,7 +85,8 @@ sealed interface DotScopeMode {
 fun DotScopeView(
     mode: DotScopeMode,
     modifier: Modifier = Modifier,
-) {
+ ) {
+    if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) return
     val reduceMotion = rememberReduceMotion()
     val isDark = OpenCodeTheme.colors.isDark
     val lifecycle by LocalLifecycleOwner.current.lifecycle.currentStateAsState()
@@ -165,6 +168,7 @@ object DotScopePalette {
  * packing run on Default. The mutex covers both, so frames never advance the simulation or reuse
  * its buffer concurrently.
  */
+@RequiresApi(Build.VERSION_CODES.TIRAMISU)
 class DotScopeRenderer private constructor() {
     private var simulation = DotScopeSimulation()
     private var lastFrame: Double? = null
