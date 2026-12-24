@@ -30,6 +30,8 @@ import ai.opencode.server.model.SessionLink
 import android.app.Activity
 import android.content.Context
 import android.content.ContextWrapper
+import android.os.Build
+import androidx.annotation.RequiresApi
 import androidx.activity.compose.BackHandler
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
@@ -680,7 +682,11 @@ internal fun Modifier.voiceMessageBackground(
                     canvas.saveLayer(Rect(0f, 0f, size.width, size.height), Paint().apply { alpha = body })
                     drawOutline(outline, colors.userBubble.copy(alpha = colors.userBubble.alpha * fillAlpha))
                     // Clipped to the bubble's shape, as iOS clips the light (`clipShape`).
-                    clipPath(Path().apply { addOutline(outline) }) { with(glow.value) { draw(reveal.light, corners, colors.isDark) } }
+                    clipPath(Path().apply { addOutline(outline) }) {
+                        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                            drawAgentRevealGlow(glow, reveal.light, corners, colors.isDark)
+                        }
+                    }
                     canvas.restore()
                 }
             }
@@ -688,7 +694,11 @@ internal fun Modifier.voiceMessageBackground(
                 if (!resting) {
                     drawIntoCanvas { canvas ->
                         canvas.saveLayer(Rect(0f, 0f, size.width, size.height), Paint().apply { alpha = body })
-                        clipPath(Path().apply { addOutline(outline) }) { with(glow.value) { draw(reveal.light, corners, colors.isDark) } }
+                        clipPath(Path().apply { addOutline(outline) }) {
+                        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                            drawAgentRevealGlow(glow, reveal.light, corners, colors.isDark)
+                        }
+                    }
                         canvas.restore()
                     }
                 }
@@ -701,4 +711,16 @@ internal fun Modifier.voiceMessageBackground(
             }
         }
     }
+}
+
+
+/** RuntimeShader is API 33; keep the call and lazy shader construction behind this boundary. */
+@RequiresApi(Build.VERSION_CODES.TIRAMISU)
+private fun androidx.compose.ui.graphics.drawscope.DrawScope.drawAgentRevealGlow(
+    glow: Lazy<AgentRevealGlow>,
+    light: Double,
+    corners: UserSurfaceCorners,
+    dark: Boolean,
+) {
+    with(glow.value) { draw(light, corners, dark) }
 }
