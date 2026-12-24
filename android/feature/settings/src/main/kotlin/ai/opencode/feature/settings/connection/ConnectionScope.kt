@@ -262,7 +262,7 @@ internal class ConnectionScopeRenderer {
                 scope.drawCircle(
                     color = color.copy(alpha = (0.06f + 0.94f * amount).coerceIn(0f, 1f)),
                     radius = radius,
-                    center = Offset(x / grid.scale, y / grid.scale),
+                    center = Offset(x, y),
                 )
             }
         }
