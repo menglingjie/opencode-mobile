@@ -27,6 +27,7 @@ import ai.opencode.feature.transcript.markdown.ui.SessionMentions
 import ai.opencode.feature.transcript.markdown.ui.currentMarkdownStyle
 import ai.opencode.feature.transcript.markdown.ui.rememberLinkListener
 import ai.opencode.server.model.SessionLink
+import android.app.Activity
 import android.content.Context
 import android.content.ContextWrapper
 import androidx.activity.compose.BackHandler
