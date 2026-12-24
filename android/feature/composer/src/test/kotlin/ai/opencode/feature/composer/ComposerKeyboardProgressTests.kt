@@ -154,9 +154,12 @@ class ComposerKeyboardProgressTests {
         val state = stateField.get(controller)
         state.javaClass.getMethod("getOrCreateSource", Int::class.java, Int::class.java).invoke(state, imeId, ime)
         val controlClass = Class.forName("android.view.InsetsSourceControl")
+        // A controllable IME source must carry a valid leash. A null leash is accepted by
+        // the hidden constructor but is discarded by the platform before listeners can use it.
+        val leash = SurfaceControl.Builder().setName("test-ime").build()
         val control = controlClass
             .getConstructor(Int::class.java, Int::class.java, SurfaceControl::class.java, Boolean::class.java, Point::class.java, Insets::class.java)
-            .newInstance(imeId, ime, null, false, Point(), Insets.NONE)
+            .newInstance(imeId, ime, leash, false, Point(), Insets.NONE)
         val controls = java.lang.reflect.Array.newInstance(controlClass, 1)
         java.lang.reflect.Array.set(controls, 0, control)
         val noControls = java.lang.reflect.Array.newInstance(controlClass, 0)
@@ -170,6 +173,7 @@ class ComposerKeyboardProgressTests {
 
         view.disposeComposition()
         assertEquals(0, (listeners.get(controller) as List<*>).size)
+        leash.release()
     }
 
     private fun tap(view: ComposeView, x: Float, y: Float) {
