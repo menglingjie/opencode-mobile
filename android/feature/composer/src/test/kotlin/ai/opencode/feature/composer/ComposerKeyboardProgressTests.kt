@@ -142,9 +142,17 @@ class ComposerKeyboardProgressTests {
                 }
             }
         }
-        // Let Compose's focus requester finish its frame-delayed request before simulating
-        // the IME becoming controllable; the listener intentionally retries only focused fields.
+        // Settle Compose, then explicitly focus the first field through its semantics action.
+        // This keeps the test independent of Robolectric's window-focus scheduling while still
+        // exercising the real onFocusChanged and controllable-IME listener paths.
         shadowOf(Looper.getMainLooper()).idleFor(100, TimeUnit.MILLISECONDS)
+        val root = view.getChildAt(0) as RootForTest
+        val fields = root.semanticsOwner.getAllSemanticsNodes(mergingEnabled = false)
+            .filter { SemanticsActions.RequestFocus in it.config }
+        assertEquals(2, fields.size)
+        fields.first().config[SemanticsActions.RequestFocus].action!!.invoke()
+        shadowOf(Looper.getMainLooper()).idleFor(100, TimeUnit.MILLISECONDS)
+        assertTrue(fields.first().config[SemanticsProperties.Focused])
         assertTrue(shows > 0)
         val controller = view.windowInsetsController!!
         val listeners = controller.javaClass.getDeclaredField("mControllableInsetsChangedListeners")
