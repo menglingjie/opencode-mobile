@@ -465,6 +465,13 @@ class BufferConverter(private val source: DictationAudioFormat, target: Dictatio
  * The recognizer's language, install and kind (on-device or not), resolved once.
  * Every recognizer call runs on the main thread, as `SpeechRecognizer` requires.
  */
+private data class DictationLanguageSupport(
+    val installedOnDeviceLanguages: List<String>,
+    val pendingOnDeviceLanguages: List<String>,
+    val supportedOnDeviceLanguages: List<String>,
+    val onlineLanguages: List<String>,
+)
+
 private class SpeechSetup(private val context: Context) {
     private val mutex = Mutex()
 
@@ -522,10 +529,10 @@ private class SpeechSetup(private val context: Context) {
 
     /** What the recognizer supports, or nil when it can't say (dictation then tries the current language). */
     @RequiresApi(Build.VERSION_CODES.TIRAMISU)
-    private suspend fun support(onDevice: Boolean): RecognitionSupport? = withContext(Dispatchers.Main) {
+    private suspend fun support(onDevice: Boolean): DictationLanguageSupport? = withContext(Dispatchers.Main) {
         val recognizer = if (onDevice) SpeechRecognizer.createOnDeviceSpeechRecognizer(context) else SpeechRecognizer.createSpeechRecognizer(context)
         try {
-            suspendCancellableCoroutine { continuation ->
+            val result = suspendCancellableCoroutine<RecognitionSupport?> { continuation ->
                 recognizer.checkRecognitionSupport(
                     Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH),
                     mainExecutor,
@@ -538,6 +545,14 @@ private class SpeechSetup(private val context: Context) {
                             if (continuation.isActive) continuation.resume(null)
                         }
                     },
+                )
+            }
+            result?.let {
+                DictationLanguageSupport(
+                    installedOnDeviceLanguages = it.installedOnDeviceLanguages,
+                    pendingOnDeviceLanguages = it.pendingOnDeviceLanguages,
+                    supportedOnDeviceLanguages = it.supportedOnDeviceLanguages,
+                    onlineLanguages = it.onlineLanguages,
                 )
             }
         } finally {
