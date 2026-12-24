@@ -27,11 +27,9 @@ import ai.opencode.feature.transcript.markdown.ui.SessionMentions
 import ai.opencode.feature.transcript.markdown.ui.currentMarkdownStyle
 import ai.opencode.feature.transcript.markdown.ui.rememberLinkListener
 import ai.opencode.server.model.SessionLink
-import android.app.Activity
 import android.content.Context
 import android.content.ContextWrapper
-import android.window.OnBackInvokedCallback
-import android.window.OnBackInvokedDispatcher
+import androidx.activity.compose.BackHandler
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.ui.layout.LayoutCoordinates
@@ -624,16 +622,8 @@ private class UserBubbleSelectionToolbar(private val platform: TextToolbar, priv
 /** Back ends the selection (iOS: tapping elsewhere), ahead of the screen's own Back while it's up. */
 @Composable
 private fun SelectionBackHandler(onBack: () -> Unit) {
-    val activity = LocalContext.current.findActivity() ?: return
-    val current by rememberUpdatedState(onBack)
-    DisposableEffect(activity) {
-        val callback = OnBackInvokedCallback { current() }
-        // Above the app's own handlers (default priority), below a full-screen viewer (overlay).
-        activity.onBackInvokedDispatcher.registerOnBackInvokedCallback(OnBackInvokedDispatcher.PRIORITY_DEFAULT + 1, callback)
-        onDispose { activity.onBackInvokedDispatcher.unregisterOnBackInvokedCallback(callback) }
-    }
+    BackHandler(onBack = onBack)
 }
-
 internal tailrec fun Context.findActivity(): Activity? = when (this) {
     is Activity -> this
     is ContextWrapper -> baseContext.findActivity()
