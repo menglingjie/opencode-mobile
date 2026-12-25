@@ -128,6 +128,7 @@ class ComposerKeyboardProgressTests {
         val view = ComposeView(activity)
         activity.setContentView(view)
         var shows = 0
+        val firstFieldFocused = mutableStateOf(false)
         val keys = object : SoftwareKeyboardController {
             override fun show() { shows++ }
             override fun hide() {}
@@ -136,22 +137,21 @@ class ComposerKeyboardProgressTests {
             OpenCodeAppTheme {
                 CompositionLocalProvider(LocalSoftwareKeyboardController provides keys) {
                     Column {
-                        ComposerTextInput(text = "", onTextChange = {}, isFocused = true, onFocusedChange = {}, expanded = false, onImagePaste = {})
+                        ComposerTextInput(text = "", onTextChange = {}, isFocused = firstFieldFocused.value, onFocusedChange = {}, expanded = false, onImagePaste = {})
                         ComposerTextInput(text = "", onTextChange = {}, isFocused = false, onFocusedChange = {}, expanded = false, onImagePaste = {})
                     }
                 }
             }
         }
-        // Settle Compose, then explicitly focus the first field through its semantics action.
-        // This keeps the test independent of Robolectric's window-focus scheduling while still
-        // exercising the real onFocusChanged and controllable-IME listener paths.
+        // Settle Compose, then request focus through the same state transition used by the
+        // composer. This exercises its real FocusRequester, keyboard-show and IME-listener paths.
         shadowOf(Looper.getMainLooper()).idleFor(100, TimeUnit.MILLISECONDS)
         val root = view.getChildAt(0) as RootForTest
         val fields = root.semanticsOwner.getAllSemanticsNodes(mergingEnabled = false)
             .filter { SemanticsActions.RequestFocus in it.config }
         assertEquals(2, fields.size)
-        fields.first().config[SemanticsActions.RequestFocus].action!!.invoke()
-        shadowOf(Looper.getMainLooper()).idleFor(100, TimeUnit.MILLISECONDS)
+        firstFieldFocused.value = true
+        shadowOf(Looper.getMainLooper()).idleFor(500, TimeUnit.MILLISECONDS)
         assertTrue(fields.first().config[SemanticsProperties.Focused])
         assertTrue(shows > 0)
         val controller = view.windowInsetsController!!
