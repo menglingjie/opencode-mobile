@@ -143,13 +143,17 @@ class ComposerKeyboardProgressTests {
                 }
             }
         }
-        // Settle Compose, then request focus through the same state transition used by the
-        // composer. This exercises its real FocusRequester, keyboard-show and IME-listener paths.
+        // Settle Compose and explicitly establish the unfocused state first. Robolectric can
+        // give the first text field window focus as it attaches, before the composer's requested
+        // focus state is applied; clearing it makes the subsequent transition exercise the same
+        // FocusRequester, keyboard-show and IME-listener paths as a real focus request.
         shadowOf(Looper.getMainLooper()).idleFor(100, TimeUnit.MILLISECONDS)
         val root = view.getChildAt(0) as RootForTest
         val fields = root.semanticsOwner.getAllSemanticsNodes(mergingEnabled = false)
             .filter { SemanticsActions.RequestFocus in it.config }
         assertEquals(2, fields.size)
+        firstFieldFocused.value = false
+        shadowOf(Looper.getMainLooper()).idleFor(100, TimeUnit.MILLISECONDS)
         firstFieldFocused.value = true
         shadowOf(Looper.getMainLooper()).idleFor(500, TimeUnit.MILLISECONDS)
         assertTrue(fields.first().config[SemanticsProperties.Focused])
