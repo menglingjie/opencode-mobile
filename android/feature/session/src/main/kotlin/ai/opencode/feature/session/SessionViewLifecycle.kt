@@ -8,6 +8,8 @@ import ai.opencode.feature.session.SessionFeature.Action
 import ai.opencode.feature.session.SessionFeature.State
 import ai.opencode.feature.system.notifications.SessionNotificationsClient
 import ai.opencode.feature.voice.DotScopeRenderer
+import android.os.Build
+import androidx.annotation.RequiresApi
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -43,7 +45,9 @@ internal fun SessionLifecycle(store: StoreOf<State, Action>) {
         store.send(Action.Task)
     }
     // A held mic's bar shows its scope at once.
-    LaunchedEffect(Unit) { DotScopeRenderer.prepare() }
+    LaunchedEffect(Unit) {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) prepareDotScopeRendererApi33()
+    }
 
     val lifecycleOwner = LocalLifecycleOwner.current
     val currentStore by rememberUpdatedState(store)
@@ -93,4 +97,10 @@ internal fun SessionLifecycle(store: StoreOf<State, Action>) {
     DisposableEffect(notifications) {
         onDispose { if (!changingConfigurations()) notifications.setVisibleSession(false, latestSessionID) }
     }
+}
+
+
+@RequiresApi(Build.VERSION_CODES.TIRAMISU)
+private fun prepareDotScopeRendererApi33() {
+    DotScopeRenderer.prepare()
 }
