@@ -191,9 +191,11 @@ internal class ConnectionScopeRenderer {
             pixels = IntArray(next.count)
             fields = List(2) {
                 val bitmap = Bitmap.createBitmap(next.columns, next.rows, Bitmap.Config.ARGB_8888)
-                bitmap to BitmapShader(bitmap, Shader.TileMode.CLAMP, Shader.TileMode.CLAMP).apply {
-                    filterMode = BitmapShader.FILTER_MODE_NEAREST
+                val shader = BitmapShader(bitmap, Shader.TileMode.CLAMP, Shader.TileMode.CLAMP)
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                    shader.filterMode = BitmapShader.FILTER_MODE_NEAREST
                 }
+                bitmap to shader
             }
             frameIndex = 0
         }
