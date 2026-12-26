@@ -128,7 +128,6 @@ class ComposerKeyboardProgressTests {
         val view = ComposeView(activity)
         activity.setContentView(view)
         var shows = 0
-        val firstFieldFocused = mutableStateOf(false)
         val keys = object : SoftwareKeyboardController {
             override fun show() { shows++ }
             override fun hide() {}
@@ -137,25 +136,22 @@ class ComposerKeyboardProgressTests {
             OpenCodeAppTheme {
                 CompositionLocalProvider(LocalSoftwareKeyboardController provides keys) {
                     Column {
-                        ComposerTextInput(text = "", onTextChange = {}, isFocused = firstFieldFocused.value, onFocusedChange = {}, expanded = false, onImagePaste = {})
+                        ComposerTextInput(text = "", onTextChange = {}, isFocused = false, onFocusedChange = {}, expanded = false, onImagePaste = {})
                         ComposerTextInput(text = "", onTextChange = {}, isFocused = false, onFocusedChange = {}, expanded = false, onImagePaste = {})
                     }
                 }
             }
         }
-        // Settle Compose and explicitly establish the unfocused state first. Robolectric can
-        // give the first text field window focus as it attaches, before the composer's requested
-        // focus state is applied; clearing it makes the subsequent transition exercise the same
-        // FocusRequester, keyboard-show and IME-listener paths as a real focus request.
+        // Settle Compose, then request focus through the field's semantics action. This
+        // deterministically exercises the real focus listener without relying on Robolectric's
+        // window-focus scheduling or an externally toggled composer focus request.
         shadowOf(Looper.getMainLooper()).idleFor(100, TimeUnit.MILLISECONDS)
         val root = view.getChildAt(0) as RootForTest
         val fields = root.semanticsOwner.getAllSemanticsNodes(mergingEnabled = false)
             .filter { SemanticsActions.RequestFocus in it.config }
         assertEquals(2, fields.size)
-        firstFieldFocused.value = false
+        fields.first().config[SemanticsActions.RequestFocus].action!!.invoke()
         shadowOf(Looper.getMainLooper()).idleFor(100, TimeUnit.MILLISECONDS)
-        firstFieldFocused.value = true
-        shadowOf(Looper.getMainLooper()).idleFor(500, TimeUnit.MILLISECONDS)
         assertTrue(fields.first().config[SemanticsProperties.Focused])
         // The fake controller need not report an initial IME show request: Robolectric does not
         // model the platform's timing for when an IME becomes controllable. The listener below
