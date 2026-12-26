@@ -150,9 +150,11 @@ class ComposerKeyboardProgressTests {
         val fields = root.semanticsOwner.getAllSemanticsNodes(mergingEnabled = false)
             .filter { SemanticsActions.RequestFocus in it.config }
         assertEquals(2, fields.size)
-        fields.first().config[SemanticsActions.RequestFocus].action!!.invoke()
+        assertTrue(fields.first().config[SemanticsActions.RequestFocus].action!!.invoke())
         shadowOf(Looper.getMainLooper()).idleFor(100, TimeUnit.MILLISECONDS)
-        assertTrue(fields.first().config[SemanticsProperties.Focused])
+        val focusedField = root.semanticsOwner.getAllSemanticsNodes(mergingEnabled = false)
+            .first { SemanticsActions.RequestFocus in it.config }
+        assertTrue(focusedField.config[SemanticsProperties.Focused])
         // The fake controller need not report an initial IME show request: Robolectric does not
         // model the platform's timing for when an IME becomes controllable. The listener below
         // verifies the real deferred-show path when that control arrives.
