@@ -32,6 +32,7 @@ import android.location.LocationManager
 import android.location.LocationRequest
 import android.net.Uri
 import android.provider.Settings
+import androidx.annotation.RequiresApi
 import androidx.annotation.StringRes
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.Animatable
@@ -422,21 +423,34 @@ private object LiveLocation {
     private suspend fun reverseGeocode(context: Context, fix: Location): Address? {
         if (!Geocoder.isPresent()) return null
         return withTimeoutOrNull(geocodeTimeout) {
-            suspendCancellableCoroutine { continuation ->
-                runCatching {
-                    Geocoder(context).getFromLocation(fix.latitude, fix.longitude, 1, object : Geocoder.GeocodeListener {
-                        override fun onGeocode(addresses: MutableList<Address>) {
-                            if (continuation.isActive) continuation.resume(addresses.firstOrNull())
-                        }
-
-                        override fun onError(errorMessage: String?) {
-                            if (continuation.isActive) continuation.resume(null)
-                        }
-                    })
-                }.onFailure { if (continuation.isActive) continuation.resume(null) }
+            if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.TIRAMISU) {
+                reverseGeocodeApi33(context, fix)
+            } else {
+                withContext(Dispatchers.IO) {
+                    runCatching {
+                        @Suppress("DEPRECATION")
+                        Geocoder(context).getFromLocation(fix.latitude, fix.longitude, 1)?.firstOrNull()
+                    }.getOrNull()
+                }
             }
         }
     }
+
+    @RequiresApi(android.os.Build.VERSION_CODES.TIRAMISU)
+    private suspend fun reverseGeocodeApi33(context: Context, fix: Location): Address? =
+        suspendCancellableCoroutine { continuation ->
+            runCatching {
+                Geocoder(context).getFromLocation(fix.latitude, fix.longitude, 1, object : Geocoder.GeocodeListener {
+                    override fun onGeocode(addresses: MutableList<Address>) {
+                        if (continuation.isActive) continuation.resume(addresses.firstOrNull())
+                    }
+
+                    override fun onError(errorMessage: String?) {
+                        if (continuation.isActive) continuation.resume(null)
+                    }
+                })
+            }.onFailure { if (continuation.isActive) continuation.resume(null) }
+        }
 
     /** One line without the country (MapKit `fullAddress(includingRegion: false, singleLine: true)`). */
     private fun fullAddress(item: Address): String? {

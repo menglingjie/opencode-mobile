@@ -54,6 +54,7 @@ import org.robolectric.annotation.GraphicsMode
 import org.robolectric.annotation.Implementation
 import org.robolectric.annotation.Implements
 import org.robolectric.shadows.ShadowClipboardManager
+import java.util.concurrent.TimeUnit
 
 /**
  * Android-only: after an app-controlled IME animation, Compose can keep `imeAnimationSource` at the
@@ -135,13 +136,28 @@ class ComposerKeyboardProgressTests {
             OpenCodeAppTheme {
                 CompositionLocalProvider(LocalSoftwareKeyboardController provides keys) {
                     Column {
-                        ComposerTextInput(text = "", onTextChange = {}, isFocused = true, onFocusedChange = {}, expanded = false, onImagePaste = {})
+                        ComposerTextInput(text = "", onTextChange = {}, isFocused = false, onFocusedChange = {}, expanded = false, onImagePaste = {})
                         ComposerTextInput(text = "", onTextChange = {}, isFocused = false, onFocusedChange = {}, expanded = false, onImagePaste = {})
                     }
                 }
             }
         }
-        shadowOf(Looper.getMainLooper()).idle()
+        // Settle Compose, then request focus through the field's semantics action. This
+        // deterministically exercises the real focus listener without relying on Robolectric's
+        // window-focus scheduling or an externally toggled composer focus request.
+        shadowOf(Looper.getMainLooper()).idleFor(100, TimeUnit.MILLISECONDS)
+        val root = view.getChildAt(0) as RootForTest
+        val fields = root.semanticsOwner.getAllSemanticsNodes(mergingEnabled = false)
+            .filter { SemanticsActions.RequestFocus in it.config }
+        assertEquals(2, fields.size)
+        assertTrue(fields.first().config[SemanticsActions.RequestFocus].action!!.invoke())
+        shadowOf(Looper.getMainLooper()).idleFor(100, TimeUnit.MILLISECONDS)
+        val focusedField = root.semanticsOwner.getAllSemanticsNodes(mergingEnabled = false)
+            .first { SemanticsActions.RequestFocus in it.config }
+        assertTrue(focusedField.config[SemanticsProperties.Focused])
+        // The fake controller need not report an initial IME show request: Robolectric does not
+        // model the platform's timing for when an IME becomes controllable. The listener below
+        // verifies the real deferred-show path when that control arrives.
         val controller = view.windowInsetsController!!
         val listeners = controller.javaClass.getDeclaredField("mControllableInsetsChangedListeners")
         listeners.isAccessible = true
@@ -154,18 +170,24 @@ class ComposerKeyboardProgressTests {
         val state = stateField.get(controller)
         state.javaClass.getMethod("getOrCreateSource", Int::class.java, Int::class.java).invoke(state, imeId, ime)
         val controlClass = Class.forName("android.view.InsetsSourceControl")
-        val control = controlClass
-            .getConstructor(Int::class.java, Int::class.java, SurfaceControl::class.java, Boolean::class.java, Point::class.java, Insets::class.java)
-            .newInstance(imeId, ime, null, false, Point(), Insets.NONE)
-        val controls = java.lang.reflect.Array.newInstance(controlClass, 1)
-        java.lang.reflect.Array.set(controls, 0, control)
+        // A controllable IME source must carry a valid leash. A null leash is accepted by
+        // the hidden constructor but is discarded by the platform before listeners can use it.
         val noControls = java.lang.reflect.Array.newInstance(controlClass, 0)
-        val onControlsChanged = controller.javaClass.getMethod("onControlsChanged", controls.javaClass)
+        val onControlsChanged = controller.javaClass.getMethod("onControlsChanged", noControls.javaClass)
         val showsAfterFocus = shows
-        onControlsChanged.invoke(controller, controls)
+        fun imeControls(name: String): Any {
+            val leash = SurfaceControl.Builder().setName(name).build()
+            val control = controlClass
+                .getConstructor(Int::class.java, Int::class.java, SurfaceControl::class.java, Boolean::class.java, Point::class.java, Insets::class.java)
+                .newInstance(imeId, ime, leash, false, Point(), Insets.NONE)
+            val controls = java.lang.reflect.Array.newInstance(controlClass, 1)
+            java.lang.reflect.Array.set(controls, 0, control)
+            return controls
+        }
+        onControlsChanged.invoke(controller, imeControls("test-ime-first"))
         assertEquals(showsAfterFocus + 1, shows)
         onControlsChanged.invoke(controller, noControls)
-        onControlsChanged.invoke(controller, controls)
+        onControlsChanged.invoke(controller, imeControls("test-ime-second"))
         assertEquals(showsAfterFocus + 1, shows)
 
         view.disposeComposition()

@@ -5,6 +5,8 @@ import ai.opencode.core.tuning.TunableSpring
 import android.graphics.Canvas
 import android.graphics.Paint
 import android.graphics.RuntimeShader
+import android.os.Build
+import androidx.annotation.RequiresApi
 import kotlin.math.PI
 import kotlin.math.abs
 import kotlin.math.exp
@@ -52,6 +54,7 @@ internal class ResonanceSpring(var value: Double) {
  * lattice, the ground shader paints behind it, the needles go in one batch of vertices, and the
  * mark shader draws over them. A plain object, used on the main thread.
  */
+@RequiresApi(Build.VERSION_CODES.TIRAMISU)
 internal class ResonanceFieldRenderer {
     var isDark = true
     var reduceMotion = false

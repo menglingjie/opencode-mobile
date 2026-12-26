@@ -4,7 +4,6 @@ import ai.opencode.core.motion.rememberReduceMotion
 import ai.opencode.core.ui.OpenCodeTheme
 import android.graphics.Bitmap
 import android.graphics.BitmapShader
-import android.graphics.RuntimeShader
 import android.graphics.Shader
 import androidx.compose.foundation.Canvas
 import androidx.compose.runtime.Composable
@@ -15,8 +14,10 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.ShaderBrush
 import androidx.compose.ui.graphics.drawscope.DrawScope
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Color
+import android.os.Build
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.currentStateAsState
@@ -35,9 +36,8 @@ import kotlin.math.sqrt
  * sweep, with an erase gap ahead of the pen and older beats fading. Green while connected, orange
  * while slow or unstable, pearl or ink while reconnecting or switching, and red only while offline.
  *
- * One AGSL [RuntimeShader] rect ([ConnectionScopeShaders]) over the CPU-lit field, ticked at 30
- * fps. It stops drawing off screen and when the app isn't resumed; under reduce motion it's a still
- * trace redrawn only when the status changes.
+ * The CPU-lit field is drawn at 30 fps. API 33+ uses AGSL; older Android versions draw the LEDs
+ * with Compose Canvas. It stops drawing off screen and when the app isn't resumed.
  */
 @Composable
 fun ConnectionScopeView(monitor: ConnectionMonitor, isHidden: Boolean, modifier: Modifier = Modifier) {
@@ -166,8 +166,6 @@ internal class ConnectionScopeRenderer {
     var highContrast = false
 
     private val raster = ConnectionTraceRaster()
-    private val shader = RuntimeShader(ConnectionScopeShaders.CONNECTION_SCOPE_FRAGMENT)
-    private val brush = ShaderBrush(shader)
     private var grid: DotScopeGrid? = null
     /** Two fields, alternated per frame, so the render thread never reads one being written. */
     private var fields: List<Pair<Bitmap, BitmapShader>> = emptyList()
@@ -193,9 +191,11 @@ internal class ConnectionScopeRenderer {
             pixels = IntArray(next.count)
             fields = List(2) {
                 val bitmap = Bitmap.createBitmap(next.columns, next.rows, Bitmap.Config.ARGB_8888)
-                bitmap to BitmapShader(bitmap, Shader.TileMode.CLAMP, Shader.TileMode.CLAMP).apply {
-                    filterMode = BitmapShader.FILTER_MODE_NEAREST
+                val shader = BitmapShader(bitmap, Shader.TileMode.CLAMP, Shader.TileMode.CLAMP)
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                    shader.filterMode = BitmapShader.FILTER_MODE_NEAREST
                 }
+                bitmap to shader
             }
             frameIndex = 0
         }
@@ -226,18 +226,48 @@ internal class ConnectionScopeRenderer {
 
         raster.render(monitor.health, grid, now, elapsed, isStill, highContrast, pixels)
         bitmap.setPixels(pixels, 0, grid.columns, 0, 0, grid.columns, grid.rows)
-        shader.setInputShader("field", fieldShader)
+        val currentTrace = trace!!
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            ConnectionScopeApi33.draw(scope, grid, fieldShader, currentTrace, palette, isDark, highContrast)
+        } else {
+            drawCanvasFallback(scope, grid, pixels, currentTrace, palette)
+        }
+    }
 
-        val (main, mainCore) = trace!!
-        shader.setFloatUniform("grid", grid.pitch, grid.columns.toFloat(), grid.rows.toFloat(), grid.scale)
-        shader.setFloatUniform("origin", grid.originX, grid.originY, grid.width, grid.height)
-        shader.setFloatUniform("state", if (isDark) 1f else 0f, if (highContrast) 1.3f else 1f, FIELD_SCALE, 0f)
-        shader.setFloatUniform("window", windowInset, windowFade, windowInset, cornerRadius)
-        shader.setFloatUniform("mainTint", main.r, main.g, main.b, main.a)
-        shader.setFloatUniform("mainCore", mainCore.r, mainCore.g, mainCore.b, mainCore.a)
-        shader.setFloatUniform("alertTint", palette.alert.r, palette.alert.g, palette.alert.b, palette.alert.a)
-        shader.setFloatUniform("alertCore", palette.alertCore.r, palette.alertCore.g, palette.alertCore.b, palette.alertCore.a)
-        scope.drawRect(brush)
+    private fun drawCanvasFallback(
+        scope: DrawScope,
+        grid: DotScopeGrid,
+        pixels: IntArray,
+        trace: Pair<ScopeColor, ScopeColor>,
+        palette: ScopePalette,
+    ) {
+        val main = trace.first
+        val alert = palette.alert
+        val pitch = grid.pitch
+        for (row in 0 until grid.rows) {
+            for (column in 0 until grid.columns) {
+                val pixel = pixels[row * grid.columns + column]
+                val mainAmount = android.graphics.Color.green(pixel) / 255f
+                val alertAmount = android.graphics.Color.red(pixel) / 255f
+                val amount = max(mainAmount, alertAmount)
+                if (amount <= 0.005f) continue
+                val base = if (alertAmount > mainAmount) alert else main
+                val core = if (alertAmount > mainAmount) palette.alertCore else trace.second
+                val color = androidx.compose.ui.graphics.lerp(
+                    Color(base.r, base.g, base.b, base.a),
+                    Color(core.r, core.g, core.b, core.a),
+                    (amount * 0.7f).coerceIn(0f, 0.7f),
+                )
+                val x = grid.originX + (column + 0.5f) * pitch
+                val y = grid.originY + (row + 0.5f) * pitch
+                val radius = pitch * (0.18f + 0.30f * amount)
+                scope.drawCircle(
+                    color = color.copy(alpha = (0.06f + 0.94f * amount).coerceIn(0f, 1f)),
+                    radius = radius,
+                    center = Offset(x, y),
+                )
+            }
+        }
     }
 }
 

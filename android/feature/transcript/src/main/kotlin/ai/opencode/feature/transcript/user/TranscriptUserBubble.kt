@@ -30,8 +30,9 @@ import ai.opencode.server.model.SessionLink
 import android.app.Activity
 import android.content.Context
 import android.content.ContextWrapper
-import android.window.OnBackInvokedCallback
-import android.window.OnBackInvokedDispatcher
+import android.os.Build
+import androidx.annotation.RequiresApi
+import androidx.activity.compose.BackHandler
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.ui.layout.LayoutCoordinates
@@ -624,16 +625,8 @@ private class UserBubbleSelectionToolbar(private val platform: TextToolbar, priv
 /** Back ends the selection (iOS: tapping elsewhere), ahead of the screen's own Back while it's up. */
 @Composable
 private fun SelectionBackHandler(onBack: () -> Unit) {
-    val activity = LocalContext.current.findActivity() ?: return
-    val current by rememberUpdatedState(onBack)
-    DisposableEffect(activity) {
-        val callback = OnBackInvokedCallback { current() }
-        // Above the app's own handlers (default priority), below a full-screen viewer (overlay).
-        activity.onBackInvokedDispatcher.registerOnBackInvokedCallback(OnBackInvokedDispatcher.PRIORITY_DEFAULT + 1, callback)
-        onDispose { activity.onBackInvokedDispatcher.unregisterOnBackInvokedCallback(callback) }
-    }
+    BackHandler(onBack = onBack)
 }
-
 internal tailrec fun Context.findActivity(): Activity? = when (this) {
     is Activity -> this
     is ContextWrapper -> baseContext.findActivity()
@@ -667,7 +660,7 @@ internal fun Modifier.voiceMessageBackground(
     val reduceMotion = rememberReduceMotion()
     val colors = OpenCodeTheme.colors
     // The shader compiles only for a bubble that reveals, not for every row.
-    val glow = remember { lazy(LazyThreadSafetyMode.NONE) { AgentRevealGlow() } }
+    val glow = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) rememberAgentRevealGlowApi33() else null
     // Only the shape: a run's corners tighten or round on their own.
     val full = TranscriptMetrics.bubbleCornerRadius
     val spec = PromotionMotion.animation<Dp>(reduceMotion)
@@ -689,7 +682,11 @@ internal fun Modifier.voiceMessageBackground(
                     canvas.saveLayer(Rect(0f, 0f, size.width, size.height), Paint().apply { alpha = body })
                     drawOutline(outline, colors.userBubble.copy(alpha = colors.userBubble.alpha * fillAlpha))
                     // Clipped to the bubble's shape, as iOS clips the light (`clipShape`).
-                    clipPath(Path().apply { addOutline(outline) }) { with(glow.value) { draw(reveal.light, corners, colors.isDark) } }
+                    clipPath(Path().apply { addOutline(outline) }) {
+                        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU && glow != null) {
+                            drawAgentRevealGlow(glow, reveal.light, corners, colors.isDark)
+                        }
+                    }
                     canvas.restore()
                 }
             }
@@ -697,7 +694,11 @@ internal fun Modifier.voiceMessageBackground(
                 if (!resting) {
                     drawIntoCanvas { canvas ->
                         canvas.saveLayer(Rect(0f, 0f, size.width, size.height), Paint().apply { alpha = body })
-                        clipPath(Path().apply { addOutline(outline) }) { with(glow.value) { draw(reveal.light, corners, colors.isDark) } }
+                        clipPath(Path().apply { addOutline(outline) }) {
+                        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU && glow != null) {
+                            drawAgentRevealGlow(glow, reveal.light, corners, colors.isDark)
+                        }
+                    }
                         canvas.restore()
                     }
                 }
@@ -710,4 +711,22 @@ internal fun Modifier.voiceMessageBackground(
             }
         }
     }
+}
+
+
+
+@RequiresApi(Build.VERSION_CODES.TIRAMISU)
+@Composable
+private fun rememberAgentRevealGlowApi33(): Lazy<AgentRevealGlow> =
+    remember { lazy(LazyThreadSafetyMode.NONE) { AgentRevealGlow() } }
+
+/** RuntimeShader is API 33; keep the call and lazy shader construction behind this boundary. */
+@RequiresApi(Build.VERSION_CODES.TIRAMISU)
+private fun androidx.compose.ui.graphics.drawscope.DrawScope.drawAgentRevealGlow(
+    glow: Lazy<AgentRevealGlow>,
+    light: Double,
+    corners: UserSurfaceCorners,
+    dark: Boolean,
+) {
+    with(glow.value) { draw(light, corners, dark) }
 }

@@ -465,6 +465,13 @@ class BufferConverter(private val source: DictationAudioFormat, target: Dictatio
  * The recognizer's language, install and kind (on-device or not), resolved once.
  * Every recognizer call runs on the main thread, as `SpeechRecognizer` requires.
  */
+private data class DictationLanguageSupport(
+    val installedOnDeviceLanguages: List<String>,
+    val pendingOnDeviceLanguages: List<String>,
+    val supportedOnDeviceLanguages: List<String>,
+    val onlineLanguages: List<String>,
+)
+
 private class SpeechSetup(private val context: Context) {
     private val mutex = Mutex()
 
@@ -497,7 +504,9 @@ private class SpeechSetup(private val context: Context) {
         val onDevice = withContext(Dispatchers.Main) { SpeechRecognizer.isOnDeviceRecognitionAvailable(context) }
         val available = withContext(Dispatchers.Main) { SpeechRecognizer.isRecognitionAvailable(context) }
         if (!onDevice && !available) throw DictationError.LocaleUnsupported()
-        val support = withTimeoutOrNull(INSTALL_WAIT) { support(onDevice) }
+        val support = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            withTimeoutOrNull(INSTALL_WAIT) { support(onDevice) }
+        } else null
         val supported = when {
             support == null -> null
             onDevice -> support.installedOnDeviceLanguages + support.pendingOnDeviceLanguages + support.supportedOnDeviceLanguages
@@ -508,9 +517,10 @@ private class SpeechSetup(private val context: Context) {
         // Warming up never downloads: `triggerModelDownload` shows a system
         // dialog, which belongs to the press that needs the language.
         if (needsInstall && !install) throw DictationModelNotInstalled()
-        val installed = !needsInstall || withTimeoutOrNull(INSTALL_WAIT) {
-            install(language) ?: awaitInstalled(language)
-        } == true
+        val installed = !needsInstall || (
+            Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
+                withTimeoutOrNull(INSTALL_WAIT) { install(language) ?: awaitInstalled(language) } == true
+        )
         if (!installed && !available) throw DictationError.LocaleUnsupported()
         val result = Language(language, onDevice = installed && onDevice, isInstallFallback = !installed)
         resolved = result
@@ -518,10 +528,11 @@ private class SpeechSetup(private val context: Context) {
     }
 
     /** What the recognizer supports, or nil when it can't say (dictation then tries the current language). */
-    private suspend fun support(onDevice: Boolean): RecognitionSupport? = withContext(Dispatchers.Main) {
+    @RequiresApi(Build.VERSION_CODES.TIRAMISU)
+    private suspend fun support(onDevice: Boolean): DictationLanguageSupport? = withContext(Dispatchers.Main) {
         val recognizer = if (onDevice) SpeechRecognizer.createOnDeviceSpeechRecognizer(context) else SpeechRecognizer.createSpeechRecognizer(context)
         try {
-            suspendCancellableCoroutine { continuation ->
+            val result = suspendCancellableCoroutine<RecognitionSupport?> { continuation ->
                 recognizer.checkRecognitionSupport(
                     Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH),
                     mainExecutor,
@@ -536,12 +547,21 @@ private class SpeechSetup(private val context: Context) {
                     },
                 )
             }
+            result?.let {
+                DictationLanguageSupport(
+                    installedOnDeviceLanguages = it.installedOnDeviceLanguages,
+                    pendingOnDeviceLanguages = it.pendingOnDeviceLanguages,
+                    supportedOnDeviceLanguages = it.supportedOnDeviceLanguages,
+                    onlineLanguages = it.onlineLanguages,
+                )
+            }
         } finally {
             recognizer.destroy()
         }
     }
 
     /** Downloads the on-device model for [language]: true installed, null scheduled, false when it won't be there. */
+    @RequiresApi(Build.VERSION_CODES.TIRAMISU)
     private suspend fun install(language: String): Boolean? = withContext(Dispatchers.Main) {
         val recognizer = SpeechRecognizer.createOnDeviceSpeechRecognizer(context)
         val intent = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).putExtra(RecognizerIntent.EXTRA_LANGUAGE, language)
@@ -564,6 +584,7 @@ private class SpeechSetup(private val context: Context) {
      * request and this polling by [INSTALL_WAIT]. False if no longer pending (declined or failed)
      * after [INSTALL_GRACE].
      */
+    @RequiresApi(Build.VERSION_CODES.TIRAMISU)
     private suspend fun awaitInstalled(language: String): Boolean {
         val started = SystemClock.uptimeMillis()
         while (true) {
